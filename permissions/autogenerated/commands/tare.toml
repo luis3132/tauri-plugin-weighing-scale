@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-tare"
+description = "Enables the tare command without any pre-configured scope."
+commands.allow = ["tare"]
+
+[[permission]]
+identifier = "deny-tare"
+description = "Denies the tare command without any pre-configured scope."
+commands.deny = ["tare"]

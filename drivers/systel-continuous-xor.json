@@ -1,0 +1,135 @@
+{
+  "$schema": "./driver.schema.json",
+  "id": "systel-continuous-xor",
+  "version": 1,
+  "engine": 1,
+  "name": "Systel \u2014 continuous with XOR (protocol 7)",
+  "description": "The scale sends 7 bytes on its own: grams, e (stable) or i (in motion), and an XOR of the six. A lone NAK when out of range.",
+  "models": [
+    {
+      "brand": "Systel",
+      "model": "Passer",
+      "notes": "Set the scale to protocol 7 in its menu."
+    },
+    {
+      "brand": "Systel",
+      "model": "Checkout",
+      "notes": "Set the scale to protocol 7 in its menu."
+    }
+  ],
+  "sources": [
+    "Systel, \u00abProtocolo comunicaciones de Passer/Checkout\u00bb, technical note rev. 4: https://soporte.systel-global.com/downloads/Instructivos/Passer/Anexo%20-%20Comunicacion%20Passer.pdf"
+  ],
+  "connection": {
+    "baud_rate": 9600,
+    "data_bits": 8,
+    "parity": "none",
+    "stop_bits": 1
+  },
+  "unit": "kg",
+  "reading": {
+    "mode": "continuous",
+    "timeout_ms": 1500
+  },
+  "framing": {
+    "length": 7
+  },
+  "responses": [
+    {
+      "name": "weight",
+      "pattern": "^(?<payload>(?<weight>\\d{5}|-\\d{4})(?<stability>[ei]))(?<xor>(?s:.))$",
+      "weight": {
+        "group": "weight",
+        "decimals": 3
+      },
+      "checksum": {
+        "type": "xor",
+        "over": "payload",
+        "value": "xor"
+      },
+      "flags": {
+        "stable": {
+          "group": "stability",
+          "in": [
+            "e"
+          ]
+        }
+      }
+    }
+  ],
+  "identify": {
+    "steps": [
+      {
+        "send": "I1"
+      },
+      {
+        "expect": "\\x02\\d{5}(\\|\\d{5}){5}\\x03",
+        "timeout_ms": 500
+      }
+    ]
+  },
+  "samples": [
+    {
+      "frame": "01000eT",
+      "note": "Example from the technical note: 1 kg, stable",
+      "expect": {
+        "weight_kg": 1.0,
+        "stable": true
+      }
+    },
+    {
+      "frame": "00000eU",
+      "note": "Empty and stable",
+      "expect": {
+        "weight_kg": 0.0,
+        "stable": true
+      }
+    },
+    {
+      "frame": "01056i[",
+      "note": "1.056 kg in motion",
+      "expect": {
+        "weight_kg": 1.056,
+        "stable": false
+      }
+    },
+    {
+      "frame": "01000eX",
+      "note": "Wrong XOR",
+      "expect": {
+        "error": "checksum"
+      }
+    }
+  ],
+  "simulation": {
+    "capacity_kg": 15,
+    "divisions": [
+      {
+        "up_to_kg": 6,
+        "step_kg": 0.002
+      },
+      {
+        "step_kg": 0.005
+      }
+    ],
+    "interval_ms": 200,
+    "replies": [
+      {
+        "on": "I1",
+        "send": "\u000215000|00100|00000|00002|00005|06000\u0003"
+      }
+    ],
+    "responses": [
+      {
+        "when": {
+          "overload": true
+        },
+        "template": "\u0015",
+        "readable": false
+      },
+      {
+        "template": "{g:s05}{stable?e:i}{xor}"
+      }
+    ]
+  }
+}

@@ -1,0 +1,104 @@
+{
+  "$schema": "./driver.schema.json",
+  "id": "torrey-p",
+  "version": 1,
+  "engine": 1,
+  "name": "Torrey \u2014 P command",
+  "description": "Send P; the scale answers the weight in one line. The exact layout changes between models and firmware: not verified yet.",
+  "models": [
+    {
+      "brand": "Torrey",
+      "model": "L-EQ",
+      "notes": "Not verified. RS-232 at 9600."
+    },
+    {
+      "brand": "Torrey",
+      "model": "L-PCR",
+      "notes": "Not verified. USB shown as a serial port."
+    },
+    {
+      "brand": "Torrey",
+      "model": "SR50 / SR100",
+      "notes": "Not verified."
+    }
+  ],
+  "sources": [
+    "Torrey SR50/SR100 manual: https://torrey.net/documents/e5v115m/download",
+    "Torrey EQ-10/20 over RS-232 (integration notes): https://helpmybusinesspos.info/torrey-eq-10-20-homologacion/"
+  ],
+  "connection": {
+    "baud_rate": 9600,
+    "data_bits": 8,
+    "parity": "none",
+    "stop_bits": 1
+  },
+  "unit": "kg",
+  "reading": {
+    "mode": "poll",
+    "steps": [
+      {
+        "send": "P"
+      }
+    ],
+    "interval_ms": 200,
+    "timeout_ms": 1000
+  },
+  "framing": {
+    "end": [
+      "\r",
+      "\n"
+    ]
+  },
+  "responses": [
+    {
+      "name": "weight",
+      "pattern": "^\\n? *(?<sign>-?) *(?<weight>[0-9.]+) *(?<unit>kg|lb)? *(\\r|\\n)$",
+      "weight": {
+        "group": "weight",
+        "sign_group": "sign",
+        "unit_group": "unit"
+      },
+      "flags": {
+        "stable": true
+      }
+    }
+  ],
+  "samples": [
+    {
+      "frame": "   1.234 kg\r",
+      "expect": {
+        "weight_kg": 1.234,
+        "stable": true
+      }
+    },
+    {
+      "frame": "  0.500\n",
+      "expect": {
+        "weight_kg": 0.5
+      }
+    }
+  ],
+  "simulation": {
+    "capacity_kg": 20,
+    "divisions": [
+      {
+        "step_kg": 0.002
+      }
+    ],
+    "replies": [
+      {
+        "on": "P",
+        "reading": true
+      }
+    ],
+    "responses": [
+      {
+        "when": {
+          "stable": true,
+          "overload": false
+        },
+        "template": " {kg:s7.3} kg\r"
+      }
+    ]
+  }
+}

@@ -1,0 +1,164 @@
+{
+  "$schema": "./driver.schema.json",
+  "id": "systel-passer-w",
+  "version": 1,
+  "engine": 1,
+  "name": "Systel \u2014 W (protocol 1, \u00abMOST POS/ECR\u00bb)",
+  "description": "Ask with W; grams when stable, otherwise ? and a status byte. Same shape as the Toledo 8217, at 8N1 and with other bits.",
+  "models": [
+    {
+      "brand": "Systel",
+      "model": "Passer",
+      "notes": "Set the scale to protocol 1 in its menu."
+    },
+    {
+      "brand": "Systel",
+      "model": "Checkout",
+      "notes": "Set the scale to protocol 1 in its menu."
+    }
+  ],
+  "sources": [
+    "Systel, \u00abProtocolo comunicaciones de Passer/Checkout\u00bb, technical note rev. 4: https://soporte.systel-global.com/downloads/Instructivos/Passer/Anexo%20-%20Comunicacion%20Passer.pdf"
+  ],
+  "connection": {
+    "baud_rate": 9600,
+    "data_bits": 8,
+    "parity": "none",
+    "stop_bits": 1
+  },
+  "unit": "kg",
+  "reading": {
+    "mode": "poll",
+    "steps": [
+      {
+        "send": "W"
+      }
+    ],
+    "interval_ms": 200,
+    "timeout_ms": 1000
+  },
+  "framing": {
+    "start": "\u0002",
+    "end": [
+      "\r"
+    ]
+  },
+  "responses": [
+    {
+      "name": "weight",
+      "pattern": "^\\x02(?<weight>\\d{5})\\r$",
+      "weight": {
+        "group": "weight",
+        "decimals": 3
+      },
+      "flags": {
+        "stable": true
+      }
+    },
+    {
+      "name": "status",
+      "pattern": "^\\x02\\?(?<status>(?s:.))\\r$",
+      "flags": {
+        "stable": {
+          "group": "status",
+          "bit": 7,
+          "inverted": true
+        },
+        "overload": {
+          "group": "status",
+          "bit": 6
+        },
+        "negative": {
+          "group": "status",
+          "bit": 5
+        },
+        "zero": {
+          "group": "status",
+          "bit": 3
+        }
+      }
+    }
+  ],
+  "commands": {
+    "tare": [
+      {
+        "send": "T"
+      }
+    ]
+  },
+  "identify": {
+    "steps": [
+      {
+        "send": "I1"
+      },
+      {
+        "expect": "\\x02\\d{5}(\\|\\d{5}){5}\\x03",
+        "timeout_ms": 500
+      }
+    ]
+  },
+  "samples": [
+    {
+      "frame": "\u000200012\r",
+      "note": "Example from the technical note: 0.012 kg",
+      "expect": {
+        "weight_kg": 0.012,
+        "stable": true
+      }
+    },
+    {
+      "frame": "\u0002?\u0082\r",
+      "note": "0x82: bit 7, in motion",
+      "expect": {
+        "no_weight": true,
+        "stable": false
+      }
+    },
+    {
+      "frame": "\u0002?B\r",
+      "note": "0x42: bit 6, over capacity",
+      "expect": {
+        "no_weight": true,
+        "overload": true
+      }
+    }
+  ],
+  "simulation": {
+    "capacity_kg": 15,
+    "divisions": [
+      {
+        "up_to_kg": 6,
+        "step_kg": 0.002
+      },
+      {
+        "step_kg": 0.005
+      }
+    ],
+    "replies": [
+      {
+        "on": "I1",
+        "send": "\u000215000|00100|00000|00002|00005|06000\u0003"
+      },
+      {
+        "on": "W",
+        "reading": true
+      },
+      {
+        "on": "T"
+      }
+    ],
+    "responses": [
+      {
+        "when": {
+          "stable": true,
+          "overload": false,
+          "negative": false
+        },
+        "template": "\u0002{g:05}\r"
+      },
+      {
+        "template": "\u0002?{bits:0x02,motion=7,overload=6,negative=5,zero=3}\r"
+      }
+    ]
+  }
+}

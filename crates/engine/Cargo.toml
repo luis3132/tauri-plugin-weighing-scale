@@ -1,0 +1,21 @@
+[package]
+name = "weighing-scale-engine"
+version = "0.1.0"
+authors = ["luis3132"]
+description = "Reads weighing scales from protocol drivers written as JSON data: framing, parsing, checksums, commands and a simulated scale"
+edition = "2024"
+rust-version = "1.92"
+license = "MIT"
+repository = "https://github.com/luis3132/tauri-plugin-weighing-scale"
+keywords = ["scale", "weighing", "serial", "protocol", "pos"]
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+regex = "1"
+thiserror = "2"
+schemars = { version = "1", optional = true }
+
+[features]
+# Derives the JSON Schema of the driver files (drivers/driver.schema.json).
+schema = ["dep:schemars"]

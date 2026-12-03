@@ -1,0 +1,129 @@
+{
+  "$schema": "./driver.schema.json",
+  "id": "generic-continuous-st-gs",
+  "version": 1,
+  "engine": 1,
+  "name": "Generic indicator \u2014 continuous \u00abST,GS\u00bb text",
+  "description": "Common in low-cost weighing indicators: lines like \u00abST,GS,  0.119,kg\u00bb. ST/US stable or not, OL overload, GS gross, NT net.",
+  "models": [
+    {
+      "brand": "Generic",
+      "model": "DWP-102E indicator",
+      "notes": "Continuous output mode."
+    },
+    {
+      "brand": "Generic",
+      "model": "TD-WI 1 indicator",
+      "notes": "Continuous output mode."
+    }
+  ],
+  "sources": [
+    "DWP-102E Weighing Indicator User's Guide: https://www.digiweigh-usa.com/DW-102E.pdf",
+    "TD-WI 1 Weighing Indicator Operation Manual: https://canvietduc.com/wp-content/uploads/2018/01/TD-WI-1.pdf"
+  ],
+  "connection": {
+    "baud_rate": 9600,
+    "data_bits": 8,
+    "parity": "none",
+    "stop_bits": 1
+  },
+  "unit": "kg",
+  "reading": {
+    "mode": "continuous",
+    "timeout_ms": 1500
+  },
+  "framing": {
+    "end": [
+      "\r\n"
+    ]
+  },
+  "responses": [
+    {
+      "name": "weight",
+      "pattern": "^(?<stability>ST|US|OL),(?<mode>GS|NT)[, ]*(?<sign>[+-]?) *(?<weight>[0-9.]+) *,? *(?<unit>kg|g|lb)?\\r\\n$",
+      "weight": {
+        "group": "weight",
+        "sign_group": "sign",
+        "unit_group": "unit"
+      },
+      "flags": {
+        "stable": {
+          "group": "stability",
+          "in": [
+            "ST"
+          ]
+        },
+        "overload": {
+          "group": "stability",
+          "in": [
+            "OL"
+          ]
+        },
+        "net": {
+          "group": "mode",
+          "in": [
+            "NT"
+          ]
+        }
+      }
+    }
+  ],
+  "samples": [
+    {
+      "frame": "ST,GS,  0.119,kg\r\n",
+      "expect": {
+        "weight_kg": 0.119,
+        "stable": true,
+        "net": false
+      }
+    },
+    {
+      "frame": "ST,GS 0.119,kg\r\n",
+      "note": "As printed in the manuals",
+      "expect": {
+        "weight_kg": 0.119
+      }
+    },
+    {
+      "frame": "US,NT,-  0.020,kg\r\n",
+      "expect": {
+        "weight_kg": -0.02,
+        "stable": false,
+        "net": true,
+        "negative": true
+      }
+    },
+    {
+      "frame": "ST,GS,+0001.250kg\r\n",
+      "expect": {
+        "weight_kg": 1.25
+      }
+    },
+    {
+      "frame": "ST,GS,  250,g\r\n",
+      "expect": {
+        "weight_kg": 0.25
+      }
+    }
+  ],
+  "simulation": {
+    "capacity_kg": 30,
+    "divisions": [
+      {
+        "step_kg": 0.005
+      }
+    ],
+    "interval_ms": 100,
+    "responses": [
+      {
+        "when": {
+          "overload": true
+        },
+        "template": "OL,{net?NT:GS},{kg:s8.3},kg\r\n"
+      },
+      {
+        "template": "{stable?ST:US},{net?NT:GS},{kg:s8.3},kg\r\n"
+      }
+    ]
+  }
+}

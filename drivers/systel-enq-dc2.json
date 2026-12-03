@@ -1,0 +1,137 @@
+{
+  "$schema": "./driver.schema.json",
+  "id": "systel-enq-dc2",
+  "version": 1,
+  "engine": 1,
+  "name": "Systel \u2014 ENQ / DC2 with BCC",
+  "description": "Send ENQ, wait for ACK, send DC2. Answers an id letter (scale capacity), grams and an XOR; NAK if it can't weigh.",
+  "models": [
+    {
+      "brand": "Systel",
+      "model": "Passer",
+      "notes": "Set the scale to protocol with the ENQ/DC2 commands in its menu."
+    },
+    {
+      "brand": "Systel",
+      "model": "Checkout",
+      "notes": "Set the scale to protocol with the ENQ/DC2 commands in its menu."
+    }
+  ],
+  "sources": [
+    "Systel, \u00abProtocolo comunicaciones de Passer/Checkout\u00bb, technical note rev. 4: https://soporte.systel-global.com/downloads/Instructivos/Passer/Anexo%20-%20Comunicacion%20Passer.pdf"
+  ],
+  "connection": {
+    "baud_rate": 9600,
+    "data_bits": 8,
+    "parity": "none",
+    "stop_bits": 1
+  },
+  "unit": "kg",
+  "reading": {
+    "mode": "poll",
+    "steps": [
+      {
+        "send": "\u0005"
+      },
+      {
+        "expect": "\\x06",
+        "timeout_ms": 300
+      },
+      {
+        "send": "\u0012"
+      }
+    ],
+    "interval_ms": 200,
+    "timeout_ms": 1000
+  },
+  "framing": {
+    "start": "\u0002",
+    "end": [
+      "\u0003"
+    ]
+  },
+  "responses": [
+    {
+      "name": "weight",
+      "pattern": "^\\x02(?<payload>(?<capacity>[HAB])(?<weight>\\d{5}|-\\d{4}))(?<bcc>(?s:.))\\x03$",
+      "weight": {
+        "group": "weight",
+        "decimals": 3
+      },
+      "checksum": {
+        "type": "xor",
+        "over": "payload",
+        "value": "bcc"
+      },
+      "flags": {
+        "stable": true
+      }
+    },
+    {
+      "name": "cannot-weigh",
+      "pattern": "^\\x02\\x15\\x03$"
+    }
+  ],
+  "samples": [
+    {
+      "frame": "\u0002A00500t\u0003",
+      "note": "Example from the technical note: 0.5 kg on a 15 kg scale",
+      "expect": {
+        "weight_kg": 0.5,
+        "stable": true
+      }
+    },
+    {
+      "frame": "\u0002\u0015\u0003",
+      "expect": {
+        "no_weight": true,
+        "response": "cannot-weigh"
+      }
+    },
+    {
+      "frame": "\u0002A00500u\u0003",
+      "expect": {
+        "error": "checksum"
+      }
+    }
+  ],
+  "simulation": {
+    "capacity_kg": 15,
+    "divisions": [
+      {
+        "up_to_kg": 6,
+        "step_kg": 0.002
+      },
+      {
+        "step_kg": 0.005
+      }
+    ],
+    "replies": [
+      {
+        "on": "I1",
+        "send": "\u000215000|00100|00000|00002|00005|06000\u0003"
+      },
+      {
+        "on": "\u0005",
+        "send": "\u0006"
+      },
+      {
+        "on": "\u0012",
+        "reading": true
+      }
+    ],
+    "responses": [
+      {
+        "when": {
+          "stable": true,
+          "overload": false,
+          "negative": false
+        },
+        "template": "\u0002A{g:05}{xor:1}\u0003"
+      },
+      {
+        "template": "\u0002\u0015\u0003"
+      }
+    ]
+  }
+}

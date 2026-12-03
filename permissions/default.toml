@@ -1,0 +1,13 @@
+[default]
+description = "Lists ports and drivers, recognises scales, connects to them and reads them, tares and zeroes."
+permissions = [
+  "allow-list-ports",
+  "allow-list-drivers",
+  "allow-load-drivers",
+  "allow-identify",
+  "allow-connect",
+  "allow-disconnect",
+  "allow-status",
+  "allow-tare",
+  "allow-zero",
+]

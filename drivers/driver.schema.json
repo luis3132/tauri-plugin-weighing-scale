@@ -1,0 +1,888 @@
+{
+  "$defs": {
+    "ChecksumDef": {
+      "additionalProperties": false,
+      "properties": {
+        "over": {
+          "description": "Group whose bytes are checked.",
+          "type": "string"
+        },
+        "type": {
+          "$ref": "#/$defs/ChecksumKind"
+        },
+        "value": {
+          "description": "Group holding the received checksum byte.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "over",
+        "value"
+      ],
+      "type": "object"
+    },
+    "ChecksumKind": {
+      "oneOf": [
+        {
+          "const": "xor",
+          "description": "XOR of the bytes.",
+          "type": "string"
+        }
+      ]
+    },
+    "Commands": {
+      "additionalProperties": false,
+      "properties": {
+        "tare": {
+          "items": {
+            "$ref": "#/$defs/Step"
+          },
+          "type": "array"
+        },
+        "zero": {
+          "items": {
+            "$ref": "#/$defs/Step"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "Connection": {
+      "additionalProperties": false,
+      "properties": {
+        "baud_rate": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "data_bits": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "flow_control": {
+          "$ref": "#/$defs/FlowControl",
+          "default": "none"
+        },
+        "parity": {
+          "$ref": "#/$defs/Parity"
+        },
+        "stop_bits": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "baud_rate",
+        "data_bits",
+        "parity",
+        "stop_bits"
+      ],
+      "type": "object"
+    },
+    "Division": {
+      "additionalProperties": false,
+      "properties": {
+        "step_kg": {
+          "format": "double",
+          "type": "number"
+        },
+        "up_to_kg": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "step_kg"
+      ],
+      "type": "object"
+    },
+    "Expected": {
+      "additionalProperties": false,
+      "description": "What a sample must give. Missing fields aren't checked.",
+      "properties": {
+        "error": {
+          "description": "The frame must fail: `\"unrecognized\"`, `\"checksum\"` or `\"badWeight\"`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "negative": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "net": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "no_weight": {
+          "default": false,
+          "description": "The response carries no weight (a status).",
+          "type": "boolean"
+        },
+        "overload": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "response": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "stable": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "weight_kg": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "zero": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "FlagRules": {
+      "additionalProperties": false,
+      "description": "How each flag is read from a response. A missing rule means `false`.",
+      "properties": {
+        "negative": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Rule"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "net": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Rule"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "overload": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Rule"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stable": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Rule"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "zero": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Rule"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "FlowControl": {
+      "enum": [
+        "none",
+        "software",
+        "hardware"
+      ],
+      "type": "string"
+    },
+    "Framing": {
+      "additionalProperties": false,
+      "description": "How a response is cut out of the incoming bytes: by its end (and optionally its start),\nor by a fixed length.",
+      "properties": {
+        "end": {
+          "description": "Any of these ends a frame (the end is part of the frame).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "length": {
+          "description": "Frames of fixed length. Without `start`, a frame that doesn't read resynchronises one byte at a time.",
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "max_length": {
+          "default": 128,
+          "description": "Bytes kept while waiting for an end; past this, the oldest are dropped.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "start": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "GroupRule": {
+      "additionalProperties": false,
+      "description": "Read from a group: its text is one of `in`; or bit `bit` of its first byte is set;\nor, with neither, the group matched something. `inverted` flips the result.",
+      "properties": {
+        "bit": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "group": {
+          "type": "string"
+        },
+        "in": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "inverted": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "group"
+      ],
+      "type": "object"
+    },
+    "Identify": {
+      "additionalProperties": false,
+      "description": "How to recognise the scale: run `steps` (sends and expects); then, if `reading`,\na valid reading must come.",
+      "properties": {
+        "reading": {
+          "default": true,
+          "type": "boolean"
+        },
+        "steps": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Step"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "Model": {
+      "additionalProperties": false,
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "notes": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "verified": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Verification"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Someone tested this model with the scale in hand."
+        }
+      },
+      "required": [
+        "brand",
+        "model"
+      ],
+      "type": "object"
+    },
+    "Parity": {
+      "enum": [
+        "none",
+        "even",
+        "odd"
+      ],
+      "type": "string"
+    },
+    "ReadingMode": {
+      "description": "How readings are obtained.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Ask for every reading: run `steps`, then wait for a response.",
+          "properties": {
+            "interval_ms": {
+              "default": 200,
+              "description": "Pause between two readings.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "mode": {
+              "const": "poll",
+              "type": "string"
+            },
+            "steps": {
+              "items": {
+                "$ref": "#/$defs/Step"
+              },
+              "type": "array"
+            },
+            "timeout_ms": {
+              "default": 1000,
+              "description": "How long to wait for the response.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "mode",
+            "steps"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The scale sends readings on its own.",
+          "properties": {
+            "mode": {
+              "const": "continuous",
+              "type": "string"
+            },
+            "timeout_ms": {
+              "default": 1000,
+              "description": "Without a frame for this long, the scale is considered silent.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "mode"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Reply": {
+      "additionalProperties": false,
+      "properties": {
+        "on": {
+          "description": "When the received bytes end with this…",
+          "type": "string"
+        },
+        "reading": {
+          "default": false,
+          "description": "…and then, if true, a reading.",
+          "type": "boolean"
+        },
+        "send": {
+          "description": "…send this (literal)…",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "on"
+      ],
+      "type": "object"
+    },
+    "ResponseDef": {
+      "additionalProperties": false,
+      "description": "One kind of response. The first whose pattern matches the whole frame is used.",
+      "properties": {
+        "checksum": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChecksumDef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "flags": {
+          "$ref": "#/$defs/FlagRules",
+          "default": {}
+        },
+        "name": {
+          "type": "string"
+        },
+        "pattern": {
+          "description": "Regular expression over bytes (Unicode off) with named groups. It must match the whole frame.",
+          "type": "string"
+        },
+        "weight": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WeightDef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where the weight is. Missing: a status-only response."
+        }
+      },
+      "required": [
+        "name",
+        "pattern"
+      ],
+      "type": "object"
+    },
+    "Rule": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "#/$defs/GroupRule"
+        }
+      ],
+      "description": "A flag rule: a constant, or read from a group."
+    },
+    "Sample": {
+      "additionalProperties": false,
+      "properties": {
+        "expect": {
+          "$ref": "#/$defs/Expected"
+        },
+        "frame": {
+          "description": "The frame, as driver text.",
+          "type": "string"
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "frame",
+        "expect"
+      ],
+      "type": "object"
+    },
+    "SimResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "readable": {
+          "default": true,
+          "description": "`false` when this answer carries nothing the driver reads (a lone NAK, for example).",
+          "type": "boolean"
+        },
+        "template": {
+          "description": "See [`crate::template`].",
+          "type": "string"
+        },
+        "when": {
+          "$ref": "#/$defs/When",
+          "default": {}
+        }
+      },
+      "required": [
+        "template"
+      ],
+      "type": "object"
+    },
+    "Simulation": {
+      "additionalProperties": false,
+      "properties": {
+        "capacity_kg": {
+          "description": "Maximum weight.",
+          "format": "double",
+          "type": "number"
+        },
+        "divisions": {
+          "description": "Display divisions, from the smallest weights up. The last has no `up_to_kg`.",
+          "items": {
+            "$ref": "#/$defs/Division"
+          },
+          "type": "array"
+        },
+        "interval_ms": {
+          "description": "For continuous scales: how often a frame is sent.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "replies": {
+          "default": [],
+          "description": "What the scale answers to what it receives.",
+          "items": {
+            "$ref": "#/$defs/Reply"
+          },
+          "type": "array"
+        },
+        "responses": {
+          "description": "How a reading is written. The first whose `when` fits the scale state is used;\nif none fits, nothing is sent (some scales stay silent while the weight moves).",
+          "items": {
+            "$ref": "#/$defs/SimResponse"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "capacity_kg",
+        "divisions",
+        "responses"
+      ],
+      "type": "object"
+    },
+    "Step": {
+      "additionalProperties": false,
+      "description": "One step of a conversation. Exactly one of `send`, `expect` or `wait_ms`.",
+      "properties": {
+        "expect": {
+          "description": "Regular expression the answer must match (for example `\"\\\\x06\"` for an ACK).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "send": {
+          "description": "Bytes to send.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "timeout_ms": {
+          "description": "How long to wait for `expect`.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "wait_ms": {
+          "description": "Pause.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Unit": {
+      "enum": [
+        "kg",
+        "g",
+        "lb",
+        "oz"
+      ],
+      "type": "string"
+    },
+    "UsbHint": {
+      "additionalProperties": false,
+      "properties": {
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pid": {
+          "description": "Product id, hex. Missing: any product of the vendor.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "vid": {
+          "description": "Vendor id, hex (`\"1A86\"`).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "vid"
+      ],
+      "type": "object"
+    },
+    "Verification": {
+      "additionalProperties": false,
+      "properties": {
+        "by": {
+          "type": "string"
+        },
+        "date": {
+          "description": "`YYYY-MM-DD`",
+          "type": "string"
+        },
+        "notes": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "by",
+        "date"
+      ],
+      "type": "object"
+    },
+    "WeightDef": {
+      "additionalProperties": false,
+      "properties": {
+        "decimals": {
+          "default": 0,
+          "description": "Decimals implied when the number has no decimal point (`00012` with 3 → 0.012).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "group": {
+          "default": "weight",
+          "type": "string"
+        },
+        "sign_group": {
+          "description": "Group holding the sign (`-` makes it negative).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "unit_group": {
+          "description": "Group holding the unit (`kg`, `g`, `lb`, `oz`). Missing: the driver's `unit`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "When": {
+      "additionalProperties": false,
+      "description": "Conditions on the scale state. Missing: any value.",
+      "properties": {
+        "negative": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "net": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "overload": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "stable": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "zero": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A driver as written in its JSON file.",
+  "properties": {
+    "$schema": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "commands": {
+      "$ref": "#/$defs/Commands",
+      "default": {}
+    },
+    "connection": {
+      "$ref": "#/$defs/Connection"
+    },
+    "description": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "engine": {
+      "description": "Engine version this driver needs.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "framing": {
+      "$ref": "#/$defs/Framing"
+    },
+    "id": {
+      "description": "Stable, readable id. It is also the file name: `drivers/<id>.json`.",
+      "type": "string"
+    },
+    "identify": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Identify"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "models": {
+      "default": [],
+      "description": "Scales known to speak this protocol.",
+      "items": {
+        "$ref": "#/$defs/Model"
+      },
+      "type": "array"
+    },
+    "name": {
+      "type": "string"
+    },
+    "reading": {
+      "$ref": "#/$defs/ReadingMode"
+    },
+    "responses": {
+      "items": {
+        "$ref": "#/$defs/ResponseDef"
+      },
+      "type": "array"
+    },
+    "samples": {
+      "default": [],
+      "description": "Example frames with the reading they must give. Checked by the tests and the CI.",
+      "items": {
+        "$ref": "#/$defs/Sample"
+      },
+      "type": "array"
+    },
+    "simulation": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Simulation"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "How a simulated scale answers with this driver."
+    },
+    "sources": {
+      "default": [],
+      "description": "Where the protocol comes from (manual, technical note…).",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "unit": {
+      "$ref": "#/$defs/Unit",
+      "default": "kg",
+      "description": "Unit of the weight when a response doesn't say it."
+    },
+    "usb": {
+      "default": [],
+      "description": "USB ids worth trying this driver on first. Only an ordering hint: most scales use a\ngeneric USB-serial chip that says nothing about the scale.",
+      "items": {
+        "$ref": "#/$defs/UsbHint"
+      },
+      "type": "array"
+    },
+    "version": {
+      "description": "Version of this driver. Raise it on every change.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "id",
+    "version",
+    "engine",
+    "name",
+    "connection",
+    "reading",
+    "framing",
+    "responses"
+  ],
+  "title": "Weighing scale driver",
+  "type": "object"
+}

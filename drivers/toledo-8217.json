@@ -1,0 +1,172 @@
+{
+  "$schema": "./driver.schema.json",
+  "id": "toledo-8217",
+  "version": 1,
+  "engine": 1,
+  "name": "Mettler Toledo 8217",
+  "description": "Ask with W; the scale answers the weight when stable, or a status byte. Many POS scales emulate it.",
+  "models": [
+    {
+      "brand": "Mettler Toledo",
+      "model": "Scales set to the 8217 protocol",
+      "notes": "Protocol as implemented by Odoo IoT."
+    }
+  ],
+  "sources": [
+    "Odoo IoT, Toledo 8217 serial scale driver: addons/iot_drivers/iot_handlers/drivers/serial_scale_driver.py (odoo/odoo, branch 20.0)"
+  ],
+  "connection": {
+    "baud_rate": 9600,
+    "data_bits": 7,
+    "parity": "even",
+    "stop_bits": 1
+  },
+  "unit": "kg",
+  "reading": {
+    "mode": "poll",
+    "steps": [
+      {
+        "send": "W"
+      }
+    ],
+    "interval_ms": 200,
+    "timeout_ms": 1000
+  },
+  "framing": {
+    "start": "\u0002",
+    "end": [
+      "\r"
+    ]
+  },
+  "responses": [
+    {
+      "name": "weight",
+      "pattern": "^\\x02 *(?<weight>[0-9.]+)(?<net>N?)\\r$",
+      "weight": {
+        "group": "weight"
+      },
+      "flags": {
+        "stable": true,
+        "net": {
+          "group": "net"
+        }
+      }
+    },
+    {
+      "name": "status",
+      "pattern": "^\\x02 *\\?(?<status>(?s:.))\\r$",
+      "flags": {
+        "stable": {
+          "group": "status",
+          "bit": 0,
+          "inverted": true
+        },
+        "overload": {
+          "group": "status",
+          "bit": 1
+        },
+        "negative": {
+          "group": "status",
+          "bit": 2
+        },
+        "zero": {
+          "group": "status",
+          "bit": 4
+        },
+        "net": {
+          "group": "status",
+          "bit": 5
+        }
+      }
+    }
+  ],
+  "identify": {
+    "steps": [
+      {
+        "send": "Ehello"
+      },
+      {
+        "expect": "\\x02E\\rhello",
+        "timeout_ms": 500
+      },
+      {
+        "send": "F"
+      }
+    ]
+  },
+  "samples": [
+    {
+      "frame": "\u0002 1.234\r",
+      "expect": {
+        "weight_kg": 1.234,
+        "stable": true,
+        "net": false
+      }
+    },
+    {
+      "frame": "\u00020.487N\r",
+      "note": "N: net weight (there is a tare)",
+      "expect": {
+        "weight_kg": 0.487,
+        "net": true
+      }
+    },
+    {
+      "frame": "\u0002?A\r",
+      "note": "A = 0x41: bit 0, in motion",
+      "expect": {
+        "no_weight": true,
+        "stable": false
+      }
+    },
+    {
+      "frame": "\u0002?D\r",
+      "note": "D = 0x44: bit 2, under zero (example from Odoo)",
+      "expect": {
+        "no_weight": true,
+        "negative": true,
+        "stable": true
+      }
+    },
+    {
+      "frame": "\u0002?\r",
+      "expect": {
+        "error": "unrecognized"
+      }
+    }
+  ],
+  "simulation": {
+    "capacity_kg": 15,
+    "divisions": [
+      {
+        "step_kg": 0.005
+      }
+    ],
+    "replies": [
+      {
+        "on": "Ehello",
+        "send": "\u0002E\rhello"
+      },
+      {
+        "on": "F"
+      },
+      {
+        "on": "W",
+        "reading": true
+      }
+    ],
+    "responses": [
+      {
+        "when": {
+          "stable": true,
+          "overload": false,
+          "negative": false
+        },
+        "template": "\u0002{kg:6.3}{net?N:}\r"
+      },
+      {
+        "template": "\u0002?{bits:0x40,motion=0,overload=1,negative=2,zero=4,net=5}\r"
+      }
+    ]
+  }
+}

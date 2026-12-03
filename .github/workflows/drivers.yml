@@ -1,0 +1,31 @@
+name: Drivers
+
+# Every driver in drivers/ must load, read its sample frames as documented, read back what its
+# simulated scale writes, and recognise only its own scale. The schema must match the code.
+# Fast: only the engine, no webview.
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/drivers.yml"
+      - "drivers/**"
+      - "crates/engine/**"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  drivers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Check the drivers and the schema
+        run: cargo test -p weighing-scale-engine --all-features
