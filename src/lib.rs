@@ -43,6 +43,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             commands::list_ports,
             commands::list_drivers,
             commands::load_drivers,
+            commands::update_drivers,
             commands::identify,
             commands::connect,
             commands::disconnect,

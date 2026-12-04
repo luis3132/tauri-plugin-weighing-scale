@@ -16,6 +16,36 @@ use crate::{Error, Result};
 
 include!(concat!(env!("OUT_DIR"), "/builtin_drivers.rs"));
 
+/// Where `update_drivers` downloads the catalog from by default; the signature is at `<url>.sig`.
+pub const DEFAULT_CATALOG_URL: &str =
+    "https://github.com/luis3132/tauri-plugin-weighing-scale/releases/latest/download/catalog.json";
+
+/// The keys a downloaded catalog must be signed with.
+const TRUSTED_KEYS: &str = include_str!("../catalog-keys.txt");
+
+/// Largest catalog or signature accepted.
+const MAX_DOWNLOAD: u64 = 4 * 1024 * 1024;
+
+fn download(url: &str) -> Result<Vec<u8>> {
+    let fail = |message: String| Error::Download {
+        url: url.to_string(),
+        message,
+    };
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(30)))
+        .build()
+        .into();
+    agent
+        .get(url)
+        .call()
+        .map_err(|e| fail(e.to_string()))?
+        .body_mut()
+        .with_config()
+        .limit(MAX_DOWNLOAD)
+        .read_to_vec()
+        .map_err(|e| fail(e.to_string()))
+}
+
 /// Access to the weighing-scale APIs: `app.weighing_scale()`.
 pub struct WeighingScale<R: Runtime> {
     app: AppHandle<R>,
@@ -51,12 +81,14 @@ impl<R: Runtime> WeighingScale<R> {
                 Err(e) => log::error!("built-in driver can't load: {e}"),
             }
         }
-        WeighingScale {
+        let scale = WeighingScale {
             app,
             transport,
             drivers: RwLock::new(drivers),
             readers: Mutex::new(HashMap::new()),
-        }
+        };
+        scale.load_cached_catalog();
+        scale
     }
 
     pub fn list_ports(&self) -> Result<Vec<PortInfo>> {
@@ -75,6 +107,12 @@ impl<R: Runtime> WeighingScale<R> {
     /// Adds drivers (from a catalog, or written by hand). A driver replaces the one with its id.
     /// Each is checked; the ones that fail are reported and left out.
     pub fn load_drivers(&self, drivers: Vec<serde_json::Value>) -> Vec<DriverLoad> {
+        self.add_drivers(drivers, false)
+    }
+
+    /// With `only_newer`, a driver doesn't replace one with the same id and a higher version
+    /// (a catalog older than the plugin doesn't undo the plugin's fixes).
+    fn add_drivers(&self, drivers: Vec<serde_json::Value>, only_newer: bool) -> Vec<DriverLoad> {
         let mut map = self.drivers.write().unwrap();
         drivers
             .into_iter()
@@ -84,26 +122,73 @@ impl<R: Runtime> WeighingScale<R> {
                     .get("version")
                     .and_then(|v| v.as_u64())
                     .map(|v| v as u32);
-                match serde_json::from_value::<DriverDef>(value)
-                    .map_err(Into::into)
-                    .and_then(Driver::compile)
-                {
-                    Ok(d) => {
-                        map.insert(d.id().to_string(), Arc::new(d));
-                        DriverLoad {
-                            id,
-                            version,
-                            error: None,
+                let error = match Driver::from_value(value) {
+                    Ok(d) => match map.get(d.id()) {
+                        Some(have) if only_newer && have.def.version > d.def.version => {
+                            Some(format!("version {} is already installed", have.def.version))
                         }
-                    }
-                    Err(e) => DriverLoad {
-                        id,
-                        version,
-                        error: Some(e.to_string()),
+                        _ => {
+                            map.insert(d.id().to_string(), Arc::new(d));
+                            None
+                        }
                     },
-                }
+                    Err(e) => Some(e.to_string()),
+                };
+                DriverLoad { id, version, error }
             })
             .collect()
+    }
+
+    /// Downloads the driver catalog (default: the latest release of the plugin), checks its
+    /// signature against the keys in `catalog-keys.txt`, loads its drivers and keeps it, so the
+    /// next start loads it without internet.
+    pub fn update_drivers(&self, url: Option<String>) -> Result<CatalogUpdate> {
+        let url = url.unwrap_or_else(|| DEFAULT_CATALOG_URL.to_string());
+        let catalog = download(&url)?;
+        let signature = String::from_utf8_lossy(&download(&format!("{url}.sig"))?).to_string();
+        let update = self.apply_catalog(&catalog, &signature)?;
+        if let Some(dir) = self.cache_dir() {
+            let saved = std::fs::create_dir_all(&dir)
+                .and_then(|_| std::fs::write(dir.join("catalog.json.sig"), &signature))
+                .and_then(|_| std::fs::write(dir.join("catalog.json"), &catalog));
+            if let Err(e) = saved {
+                log::warn!("can't keep the driver catalog in {}: {e}", dir.display());
+            }
+        }
+        Ok(update)
+    }
+
+    fn apply_catalog(&self, catalog: &[u8], signature: &str) -> Result<CatalogUpdate> {
+        let keys = weighing_scale_engine::catalog::parse_keys(TRUSTED_KEYS);
+        let parsed = weighing_scale_engine::catalog::verify(catalog, signature, &keys)?;
+        Ok(CatalogUpdate {
+            version: parsed.version,
+            drivers: self.add_drivers(parsed.drivers, true),
+        })
+    }
+
+    /// The catalog downloaded last time, if it's still there and still verifies.
+    fn load_cached_catalog(&self) {
+        let Some(dir) = self.cache_dir() else { return };
+        let (Ok(catalog), Ok(signature)) = (
+            std::fs::read(dir.join("catalog.json")),
+            std::fs::read_to_string(dir.join("catalog.json.sig")),
+        ) else {
+            return;
+        };
+        match self.apply_catalog(&catalog, &signature) {
+            Ok(u) => log::info!("driver catalog {} loaded from {}", u.version, dir.display()),
+            Err(e) => log::warn!("the kept driver catalog can't be used: {e}"),
+        }
+    }
+
+    fn cache_dir(&self) -> Option<std::path::PathBuf> {
+        use tauri::Manager;
+        self.app
+            .path()
+            .app_data_dir()
+            .ok()
+            .map(|d| d.join("weighing-scale"))
     }
 
     fn driver(&self, id: &str) -> Result<Arc<Driver>> {
@@ -146,7 +231,10 @@ impl<R: Runtime> WeighingScale<R> {
                 .collect(),
             None => all_ports
                 .into_iter()
-                .filter(|p| p.kind == PortKind::Usb)
+                .filter(|p| {
+                    // On phones and tablets most scales come by Bluetooth.
+                    p.kind == PortKind::Usb || (cfg!(mobile) && p.kind == PortKind::Bluetooth)
+                })
                 .collect(),
         };
         let pool: Vec<Arc<Driver>> = match drivers {

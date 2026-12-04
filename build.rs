@@ -5,6 +5,7 @@ const COMMANDS: &[&str] = &[
     "list_ports",
     "list_drivers",
     "load_drivers",
+    "update_drivers",
     "identify",
     "connect",
     "disconnect",

@@ -1,0 +1,51 @@
+name: Mobile
+
+# The Kotlin (Android) and Swift (iOS) sides only compile in a mobile build: build the example
+# app for Android and the plugin for iOS.
+
+on:
+  push:
+    branches: [main]
+    paths: ["android/**", "ios/**", "src/**", "Cargo.toml", "build.rs", ".github/workflows/mobile.yml"]
+  pull_request:
+    branches: [main]
+    paths: ["android/**", "ios/**", "src/**", "Cargo.toml", "build.rs", ".github/workflows/mobile.yml"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/tauri-app/src-tauri
+      - uses: oven-sh/setup-bun@v2
+      - name: Build the example for Android
+        working-directory: examples/tauri-app
+        run: |
+          export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          bun install --frozen-lockfile
+          bun tauri android init --ci
+          bun tauri android build --debug --target aarch64 --apk
+
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+      - name: Build the plugin (and its Swift package) for iOS
+        run: cargo build --target aarch64-apple-ios

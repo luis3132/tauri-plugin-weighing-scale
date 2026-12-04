@@ -1,12 +1,13 @@
 ## Default Permission
 
-Lists ports and drivers, recognises scales, connects to them and reads them, tares and zeroes.
+Lists ports and drivers, updates the drivers from the signed catalog, recognises scales, connects to them and reads them, tares and zeroes.
 
 #### This default permission set includes the following:
 
 - `allow-list-ports`
 - `allow-list-drivers`
 - `allow-load-drivers`
+- `allow-update-drivers`
 - `allow-identify`
 - `allow-connect`
 - `allow-disconnect`
@@ -227,6 +228,32 @@ Enables the tare command without any pre-configured scope.
 <td>
 
 Denies the tare command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`weighing-scale:allow-update-drivers`
+
+</td>
+<td>
+
+Enables the update_drivers command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`weighing-scale:deny-update-drivers`
+
+</td>
+<td>
+
+Denies the update_drivers command without any pre-configured scope.
 
 </td>
 </tr>

@@ -1,0 +1,4 @@
+# Public keys that sign the driver catalog (catalog.json.sig in each release).
+# The plugin trusts a downloaded catalog only if one of these keys signed it.
+# One base64 Ed25519 key per line. To change keys, add the new one, release, then remove the old one.
+SzboQBp65T+qjQVwxNVfAQXutKoWTSvGBK2hstlB8sM=

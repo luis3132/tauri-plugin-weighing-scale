@@ -15,3 +15,6 @@ node_modules/
 
 dist-js
 dist
+
+# Local agent setup (skills, settings): not part of the plugin
+.claude/

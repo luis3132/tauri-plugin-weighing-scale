@@ -15,7 +15,18 @@ serde_json = "1.0"
 regex = "1"
 thiserror = "2"
 schemars = { version = "1", optional = true }
+ed25519-dalek = { version = "3", default-features = false, features = ["alloc"], optional = true }
+base64 = { version = "0.22", optional = true }
 
 [features]
 # Derives the JSON Schema of the driver files (drivers/driver.schema.json).
 schema = ["dep:schemars"]
+# The driver catalog: build it, sign it, verify it.
+catalog = ["dep:ed25519-dalek", "dep:base64"]
+
+[dev-dependencies]
+getrandom = "0.3"
+
+[[example]]
+name = "catalog"
+required-features = ["catalog"]
