@@ -1,0 +1,76 @@
+:root {
+  font-family: Inter, system-ui, Helvetica, Arial, sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+  color: #16181d;
+  background: #f4f4f2;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  margin: 0;
+}
+
+button,
+select {
+  font: inherit;
+  border: 1px solid #c9c9c4;
+  border-radius: 6px;
+  padding: 0.4em 0.9em;
+  background: #fff;
+  color: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button.primary {
+  background: #16181d;
+  border-color: #16181d;
+  color: #fff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color: #ececea;
+    background: #17181b;
+  }
+  button,
+  select {
+    background: #222428;
+    border-color: #3a3c42;
+  }
+  button.primary {
+    background: #ececea;
+    border-color: #ececea;
+    color: #17181b;
+  }
+}
+
+:root {
+  --stage: #fbfaf7;
+  --line: #e4e2dc;
+}
+
+input {
+  font: inherit;
+  border: 1px solid #c9c9c4;
+  border-radius: 6px;
+  padding: 0.4em 0.6em;
+  background: #fff;
+  color: inherit;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --stage: #1f2125;
+    --line: #2c2e33;
+  }
+  input {
+    background: #222428;
+    border-color: #3a3c42;
+  }
+}

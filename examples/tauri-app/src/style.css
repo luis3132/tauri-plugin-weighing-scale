@@ -12,7 +12,8 @@ body {
 }
 
 button,
-select {
+select,
+input {
   font: inherit;
   border: 1px solid #c9c9c4;
   border-radius: 6px;

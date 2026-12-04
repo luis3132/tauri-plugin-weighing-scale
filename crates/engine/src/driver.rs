@@ -434,6 +434,18 @@ pub struct Reply {
     /// …and then, if true, a reading.
     #[serde(default)]
     pub reading: bool,
+    /// What the command does to the simulated scale.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<SimAction>,
+}
+
+/// A command the simulated scale carries out.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SimAction {
+    Tare,
+    Zero,
 }
 
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
