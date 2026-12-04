@@ -13,6 +13,7 @@
   let reading = $state(null)
   let log = $state([])
   let busy = $state(false)
+  let custom = $state('')
 
   const driver = $derived(drivers.find((d) => d.id === (connected?.driverId ?? driverId)))
 
@@ -23,6 +24,15 @@
   async function refresh() {
     ports = await listPorts()
     if (!port && ports.length) port = ports[0].name
+  }
+
+  // Ports the system doesn't list, like the simulator's pseudo-terminal.
+  function useCustom() {
+    const p = custom.trim()
+    if (!p) return
+    if (!ports.some((x) => x.name === p)) ports = [...ports, { name: p, kind: 'unknown' }]
+    port = p
+    custom = ''
   }
 
   async function run(label, fn) {
@@ -100,6 +110,16 @@
       </select>
     </label>
     <button onclick={refresh} disabled={busy || !!connected}>Refresh</button>
+    <label>
+      Other port
+      <input
+        bind:value={custom}
+        placeholder="/tmp/weighing-scale-simulator"
+        disabled={!!connected}
+        onkeydown={(e) => e.key === 'Enter' && useCustom()}
+      />
+    </label>
+    <button onclick={useCustom} disabled={!custom.trim() || !!connected}>Use</button>
     <label>
       Driver
       <select bind:value={driverId} disabled={!!connected}>

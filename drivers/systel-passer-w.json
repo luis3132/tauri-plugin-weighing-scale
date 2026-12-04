@@ -1,7 +1,7 @@
 {
   "$schema": "./driver.schema.json",
   "id": "systel-passer-w",
-  "version": 1,
+  "version": 2,
   "engine": 1,
   "name": "Systel \u2014 W (protocol 1, \u00abMOST POS/ECR\u00bb)",
   "description": "Ask with W; grams when stable, otherwise ? and a status byte. Same shape as the Toledo 8217, at 8N1 and with other bits.",
@@ -144,7 +144,9 @@
         "reading": true
       },
       {
-        "on": "T"
+        "on": "T",
+        "action": "tare",
+        "send": "\u0002\u0002\r"
       }
     ],
     "responses": [

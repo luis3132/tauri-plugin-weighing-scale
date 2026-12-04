@@ -426,6 +426,17 @@
     "Reply": {
       "additionalProperties": false,
       "properties": {
+        "action": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SimAction"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the command does to the simulated scale."
+        },
         "on": {
           "description": "When the received bytes end with this…",
           "type": "string"
@@ -524,6 +535,14 @@
         "expect"
       ],
       "type": "object"
+    },
+    "SimAction": {
+      "description": "A command the simulated scale carries out.",
+      "enum": [
+        "tare",
+        "zero"
+      ],
+      "type": "string"
     },
     "SimResponse": {
       "additionalProperties": false,

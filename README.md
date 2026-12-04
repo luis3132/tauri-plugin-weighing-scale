@@ -35,6 +35,7 @@ downloads).
   - [Samples](#samples)
   - [Simulation Templates](#simulation-templates)
   - [Contributing a Driver](#contributing-a-driver)
+- [Simulator](#simulator)
 - [Rust API](#rust-api)
 - [Platform Notes](#platform-notes)
 - [Repository Layout](#repository-layout)
@@ -349,6 +350,14 @@ back the same weight and flags. **A driver that doesn't read its own frames does
 If the engine changed, regenerate the schema with
 `UPDATE_SCHEMA=1 cargo test -p weighing-scale-engine --features schema --test schema`.
 
+## Simulator
+
+[`simulator/`](simulator) is a scale on a virtual serial port: a drawn scale with a plate, boxes
+you drag onto it with simple physics (it bounces, reports *in motion*, then *stable*), tare, zero,
+overload, and every byte in and out. Pick a driver and it speaks it, or load a driver file you
+are writing. On Linux and macOS it opens a pseudo-terminal (`/tmp/weighing-scale-simulator`);
+on Windows it uses a com0com pair. See its [README](simulator/README.md).
+
 ## Rust API
 
 ```rust
@@ -383,6 +392,7 @@ guest-js/        the JavaScript / TypeScript API
 android/, ios/   the native transports
 drivers/         one JSON per driver, and driver.schema.json
 examples/        a small app that uses the plugin
+simulator/       a simulated scale on a virtual serial port (test tool)
 tests/           the plugin against a simulated scale on a pseudo-terminal (Linux, macOS)
 ```
 

@@ -8,7 +8,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use crate::bytes;
-use crate::driver::{Driver, ReadingMode, Simulation, When};
+use crate::driver::{Driver, ReadingMode, SimAction, Simulation, When};
 use crate::parse::round;
 use crate::session::Port;
 
@@ -93,10 +93,22 @@ impl Simulator {
 
     /// Takes the bytes the host sent and returns the scale's answer (maybe empty).
     pub fn receive(&mut self, driver: &Driver, data: &[u8], state: &ScaleState) -> Vec<u8> {
+        self.receive_detailed(driver, data, state).0
+    }
+
+    /// Like [`Simulator::receive`], also returning what the command asks the scale to do
+    /// (tare, zero). The caller applies it to its state.
+    pub fn receive_detailed(
+        &mut self,
+        driver: &Driver,
+        data: &[u8],
+        state: &ScaleState,
+    ) -> (Vec<u8>, Option<SimAction>) {
         self.inbox.extend_from_slice(data);
         let Some(sim) = &driver.def.simulation else {
-            return Vec::new();
+            return (Vec::new(), None);
         };
+        let mut action = None;
         let mut out = Vec::new();
         let hit = sim
             .replies
@@ -110,12 +122,13 @@ impl Simulator {
             if reply.reading {
                 out.extend(driver.simulate(state).unwrap_or_default());
             }
+            action = reply.action;
             self.inbox.clear();
         } else if self.inbox.len() > 64 {
             let cut = self.inbox.len() - 64;
             self.inbox.drain(..cut);
         }
-        out
+        (out, action)
     }
 }
 
