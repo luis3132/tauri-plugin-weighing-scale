@@ -9,6 +9,16 @@ Scales don't share one protocol, so each protocol is a **driver**: a JSON file i
 [`drivers/`](drivers). Six come built in, and the app can download new ones without being
 updated (see [Updating the drivers](#updating-the-drivers)).
 
+| Platform | Supported |
+| -------- | --------- |
+| Linux    | ?         |
+| macOS    | ?         |
+| Windows  | ?         |
+| Android  | ?         |
+| iOS      | ? (Bluetooth LE only) |
+
+How the scale connects on each platform:
+
 | Platform | How the scale connects |
 | -------- | ---------------------- |
 | Windows, macOS, Linux | RS-232 serial port, USB-serial adapter (CH340, FTDI, PL2303, CP210x), USB scale seen as a serial port, Bluetooth paired as a serial port |
