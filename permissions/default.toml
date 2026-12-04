@@ -1,9 +1,10 @@
 [default]
-description = "Lists ports and drivers, recognises scales, connects to them and reads them, tares and zeroes."
+description = "Lists ports and drivers, updates the drivers from the signed catalog, recognises scales, connects to them and reads them, tares and zeroes."
 permissions = [
   "allow-list-ports",
   "allow-list-drivers",
   "allow-load-drivers",
+  "allow-update-drivers",
   "allow-identify",
   "allow-connect",
   "allow-disconnect",

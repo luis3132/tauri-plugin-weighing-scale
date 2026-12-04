@@ -43,6 +43,16 @@ pub struct DriverLoad {
     pub error: Option<String>,
 }
 
+/// The result of `update_drivers`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogUpdate {
+    /// Release the catalog comes from.
+    pub version: String,
+    /// Each driver of the catalog: loaded, or why not (an error).
+    pub drivers: Vec<DriverLoad>,
+}
+
 /// A scale found by `identify`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

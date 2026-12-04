@@ -1,76 +1,264 @@
 # Tauri Plugin weighing-scale
 
-Read weighing scales from a Tauri app: the POS scales of shops, delis and markets, and the
-generic weighing indicators. The plugin recognises the scale, reads it continuously and tells your
-app when the weight changes, with its state (stable, in motion, net, zero, negative, overload).
+Read a weighing scale from a Tauri app: the scales of shops, delis and markets, and generic
+weighing indicators. You plug the scale in, the plugin finds out which scale it is, and your app
+gets the weight every time it changes, with its state: stable or in motion, net, zero, negative,
+overload.
 
-Scales don't share one protocol, so the plugin doesn't hard-code any: each protocol is a **driver
-written as data** (`drivers/<id>.json`). Adding a scale means adding a JSON file, not a new version
-of your app: an app can load new drivers at runtime (for example from a signed catalog it
-downloads).
+Scales don't share one protocol, so each protocol is a **driver**: a JSON file in
+[`drivers/`](drivers). Six come built in, and the app can download new ones without being
+updated (see [Updating the drivers](#updating-the-drivers)).
 
-| Platform | Supported |
-| -------- | --------- |
-| Linux    | ✅ Serial ports, USB-serial adapters, USB scales seen as a serial port |
-| macOS    | ✅ Same |
-| Windows  | ✅ Same |
-| Android  | ⏳ Planned: USB-serial (CH340, FTDI, PL2303, CP210x, CDC-ACM) and Bluetooth SPP |
-| iOS      | ⏳ Planned: Bluetooth LE. iOS doesn't let apps open USB-serial adapters (only MFi accessories) |
+| Platform | How the scale connects |
+| -------- | ---------------------- |
+| Windows, macOS, Linux | RS-232 serial port, USB-serial adapter (CH340, FTDI, PL2303, CP210x), USB scale seen as a serial port, Bluetooth paired as a serial port |
+| Android | USB (OTG cable): USB scales and USB-serial adapters. Bluetooth classic (paired, serial profile). Bluetooth LE serial modules |
+| iOS | Bluetooth LE serial modules only: iOS doesn't let apps open USB-serial adapters or Bluetooth classic devices |
 
-## Table of Contents
+## Contents
 
-- [How it Works](#how-it-works)
-- [Built-in Drivers](#built-in-drivers)
-- [Installation](#installation)
-- [Functions](#functions)
-  - [List Ports](#list-ports)
-  - [List and Load Drivers](#list-and-load-drivers)
-  - [Recognise a Scale](#recognise-a-scale)
-  - [Connect and Read](#connect-and-read)
-  - [Tare and Zero](#tare-and-zero)
-  - [Error Handling](#error-handling)
+- [Quick start](#quick-start)
+- [Try it without a scale](#try-it-without-a-scale)
+- [How your app uses it](#how-your-app-uses-it)
+- [Updating the drivers](#updating-the-drivers)
+- [Platform setup](#platform-setup)
+- [API reference](#api-reference)
+- [Built-in drivers](#built-in-drivers)
 - [Writing a Driver](#writing-a-driver)
-  - [Fields](#fields)
-  - [Responses and Flags](#responses-and-flags)
-  - [Samples](#samples)
-  - [Simulation Templates](#simulation-templates)
-  - [Contributing a Driver](#contributing-a-driver)
-- [Simulator](#simulator)
 - [Rust API](#rust-api)
-- [Platform Notes](#platform-notes)
-- [Repository Layout](#repository-layout)
-- [License](#license)
+- [Releasing (maintainers)](#releasing-maintainers)
+- [Repository layout](#repository-layout)
 
-## How it Works
+## Quick start
 
-```
-Frontend (JavaScript/TypeScript)
-    ↓ commands                ↑ events: weighing-scale://reading, weighing-scale://status
-Plugin (Rust)
-    ├── Drivers: built-in (drivers/*.json) + loaded at runtime
-    ├── Engine (crates/engine): framing, parsing, checksums, commands, identification
-    ├── One reader thread per connected scale: reads, emits on change, reconnects on its own
-    └── Transport
-          ├── Desktop: serial ports (serialport crate)
-          └── Android / iOS: the native side passes bytes (Kotlin / Swift)
-                ↓
-          Scale (RS-232, USB, Bluetooth)
+**1. Add the plugin** to your Tauri app:
+
+```bash
+cargo add tauri-plugin-weighing-scale --manifest-path src-tauri/Cargo.toml
+bun add tauri-plugin-weighing-scale        # or npm / pnpm
 ```
 
-**The engine knows no scale.** A driver tells it the serial settings, how to ask for a reading
-(or that the scale sends them on its own), how to cut the answer out of the incoming bytes, a
-regular expression with named groups to read it, what each letter or status bit means, the
-checksum, the tare and zero commands, and how to recognise the scale. The same engine runs on
-every platform; only the transport changes.
+**2. Register it** in `src-tauri/src/lib.rs`:
 
-**Recognising a scale.** There is no universal scale id, and most scales use a generic
-USB-serial chip (CH340, FTDI, PL2303) that identifies the chip, not the scale. So `identify`
-tries the drivers on each port, in parallel across ports: drivers whose USB hint matches go
-first; a driver recognises its scale by asking it something (Toledo's `Ehello`, Systel's `I1`)
-and/or by getting a valid reading (with its checksum, when the protocol has one). The first that
-recognises it wins.
+```rust
+tauri::Builder::default()
+    .plugin(tauri_plugin_weighing_scale::init())
+```
 
-## Built-in Drivers
+**3. Allow it** in `src-tauri/capabilities/default.json`:
+
+```json
+{ "permissions": ["core:default", "weighing-scale:default"] }
+```
+
+**4. Read the scale** from your frontend:
+
+```ts
+import { identify, connect, onReading, isUsable } from 'tauri-plugin-weighing-scale'
+
+// Which scale is plugged in, and where?
+const [scale] = await identify()
+if (!scale) throw new Error('No scale found')
+
+// Start reading it. The plugin keeps reading in the background and reconnects on its own.
+await connect(scale.port, scale.driverId)
+
+// Every time the weight changes:
+await onReading(({ reading }) => {
+  console.log(reading.weight?.kg, reading.stable ? 'stable' : 'moving')
+  if (isUsable(reading)) {
+    // stable, above zero, not overloaded: good to put on a sale
+  }
+})
+```
+
+That's all. On Linux the user must be allowed to open serial ports, and on Android and iOS there
+are permissions: see [Platform setup](#platform-setup).
+
+## Try it without a scale
+
+The repository has a **simulator**: a window with a drawn scale that behaves like a real one on a
+virtual serial port. You drag boxes onto its plate; it answers your app in the protocol of the
+driver you pick. It's a test tool, not production code.
+
+1. **Start the simulator** from the repository:
+   ```bash
+   cd simulator && bun i && bun tauri dev
+   ```
+2. **Pick a driver** in the simulator ("Driver" box), for example *Systel — W*. The scale now
+   speaks that protocol.
+3. **Note its port** ("Port" box):
+   - Linux and macOS: `/tmp/weighing-scale-simulator` (it's a pseudo-terminal; the path stays
+     the same every time).
+   - Windows: install [com0com](https://com0com.sourceforge.net/), which creates two COM ports
+     wired to each other (say `COM10` ↔ `COM11`). Open `COM10` in the simulator; your app uses
+     `COM11`.
+4. **Point your app at that port.** The system doesn't list virtual ports, so pass it:
+   ```ts
+   const [scale] = await identify({ ports: ['/tmp/weighing-scale-simulator'] })
+   ```
+   Or use the [example app](examples/tauri-app): type the path in **Other port**, press
+   **Use**, then **Recognise** and **Connect**.
+5. **Drag a box onto the plate.** Your app sees the weight move, then settle as *stable*. Press
+   **Tare** in your app and the simulator tares (with drivers that have a tare command). The
+   simulator's **Traffic** box shows every byte both sides send.
+
+To try a driver you are writing, use **Try a driver file…** in the simulator and load the same
+file in your app with `loadDrivers`.
+
+## How your app uses it
+
+A point of sale doesn't need to search for the scale every time it opens. The usual flow:
+
+```
+First time (a "Scale" settings screen)          Every start
+───────────────────────────────────────         ─────────────────────────────
+identify()  → [{ port, driverId, … }]           connect(saved.port, saved.driverId)
+user confirms the weight shown                  onReading(...) → show the weight
+save { port, driverId, driverVersion }          tare(port) when the cashier asks
+```
+
+```ts
+import {
+  identify, connect, onReading, onStatus, tare, isUsable, type Reading
+} from 'tauri-plugin-weighing-scale'
+
+// Settings screen: find the scale and remember it.
+async function findScale() {
+  const found = await identify()          // USB ports (and Bluetooth on phones)
+  if (found.length === 0) return null      // not plugged in, or no driver for it
+  const { port, driverId, driverVersion, reading } = found[0]
+  localStorage.setItem('scale', JSON.stringify({ port, driverId, driverVersion }))
+  return reading                           // show it, so the user sees it's the right one
+}
+
+// App start: connect to the saved scale.
+async function startScale(show: (r: Reading) => void) {
+  const saved = JSON.parse(localStorage.getItem('scale') ?? 'null')
+  if (!saved) return
+  await connect(saved.port, saved.driverId)
+  await onReading(({ reading }) => show(reading))
+  await onStatus(({ state, error }) => {
+    // "connecting" | "connected" | "silent" (plugged in, not answering)
+    // | "disconnected" (unplugged: the plugin keeps retrying)
+  })
+}
+
+// Selling by weight: take the weight only when it's usable.
+function weightForSale(reading: Reading): number | null {
+  return isUsable(reading) ? reading.weight!.kg : null
+}
+```
+
+Things to know:
+
+- **`identify()` only tries USB ports** by default (and Bluetooth ones on Android and iOS).
+  Sending bytes to every serial port of a computer is slow and may bother other devices. For a
+  scale on a built-in RS-232 port, pass it: `identify({ ports: ['COM1'] })`.
+- **The plugin reconnects on its own.** If the scale is unplugged, `onStatus` says
+  `disconnected`, and readings come back when it is plugged in again. You don't call
+  `connect` again.
+- **`onReading` fires only when something changes**, not on every answer from the scale.
+- **The weight is always also in kg** (`reading.weight.kg`), whatever unit the scale uses.
+
+## Updating the drivers
+
+The built-in drivers are those of the plugin version your app was built with. To get drivers
+published later (new scales, fixes) without updating your app:
+
+```ts
+import { updateDrivers } from 'tauri-plugin-weighing-scale'
+
+const update = await updateDrivers()
+// { version: "0.3.0", drivers: [{ id: "toledo-8217", version: 2 }, { id: "x", error: "…" }] }
+```
+
+It downloads `catalog.json` from the plugin's latest GitHub release, **checks its signature**
+(only catalogs signed by the plugin's maintainers are accepted: the public keys are in
+[`catalog-keys.txt`](catalog-keys.txt) and built into the plugin), loads the drivers and keeps the
+file in the app's data folder, so the next start has them without internet. Call it once a day,
+or from a "Check for new drivers" button. Without internet it rejects, and the drivers kept from
+last time stay. A driver
+never replaces a newer one already installed, and a driver made for a newer plugin is skipped.
+
+## Platform setup
+
+**Linux.** The user must be allowed to open serial ports: `sudo usermod -aG dialout $USER`
+(Fedora and Arch: group `dialout` or `uucp`), then log out and in. To build, install the udev
+headers: `libudev-dev` (Debian/Ubuntu) or `systemd-devel` (Fedora).
+
+**Windows.** USB-serial adapters need their driver (CH340, FTDI, Prolific); the scale then
+appears as `COM3`, `COM4`…
+
+**macOS.** Nothing to set up. Ports are `/dev/cu.*`. Older macOS versions may need the CH340
+driver.
+
+**Android.** Nothing to add to your app: the plugin brings its permissions.
+- **USB**: the scale or adapter goes in with an OTG cable. The first time the app opens it,
+  Android asks the user to allow it.
+- **Bluetooth classic**: pair the scale in Android's Bluetooth settings first; it is listed as
+  `bt:<address>`.
+- **Bluetooth LE**: listed as `ble:<address>` when it is near and on.
+- The first `listPorts` or `identify` asks for the Bluetooth permission (Android 12+) or
+  location (Android 11 and older, only to find Bluetooth LE devices). If the user refuses, USB
+  still works.
+- The plugin uses [usb-serial-for-android](https://github.com/mik3y/usb-serial-for-android),
+  from JitPack; the plugin adds JitPack to your Gradle build by itself.
+
+**iOS.** Only Bluetooth LE scales (serial modules such as HM-10 or Nordic UART), listed as
+`ble:<id>`. Add to `src-tauri/Info.ios.plist` (or your Info.plist):
+
+```xml
+<key>NSBluetoothAlwaysUsageDescription</key>
+<string>To read the weighing scale.</string>
+```
+
+## API reference
+
+```ts
+import {
+  listPorts, listDrivers, loadDrivers, updateDrivers, identify,
+  connect, disconnect, status, tare, zero,
+  onReading, onStatus, isUsable
+} from 'tauri-plugin-weighing-scale'
+```
+
+| Function | What it does |
+| -------- | ------------ |
+| `listPorts()` | The ports a scale could be on: `[{ name, kind, vid, pid, product, … }]`. `kind`: `usb`, `bluetooth`, `pci`, `network`, `unknown`. |
+| `identify({ ports?, drivers? })` | Tries the drivers on the ports and returns the scales it recognises: `[{ port, driverId, driverName, driverVersion, reading }]`. Ports already connected are skipped. |
+| `connect(port, driverId)` | Starts reading that scale in the background. |
+| `onReading(cb)` | `cb({ port, reading })` each time a reading changes. Returns a function that stops listening. |
+| `onStatus(cb)` | `cb({ port, driverId, state, error, lastReading })` when the connection changes. |
+| `status()` | The connected scales, with their last reading. |
+| `tare(port)`, `zero(port)` | Sends the driver's tare or zero command. Fails if the driver has none. |
+| `disconnect(port)` | Stops reading it. |
+| `listDrivers()` | The drivers the plugin knows. |
+| `loadDrivers([json…])` | Adds drivers you have (written by hand, from your server). Replaces those with the same id. Returns, for each, its id and version or the `error` that kept it out. |
+| `updateDrivers(url?)` | Downloads, checks and loads the signed catalog. See [Updating the drivers](#updating-the-drivers). |
+| `isUsable(reading)` | True when the weight is stable, above zero and not overloaded. |
+
+A reading:
+
+```ts
+{
+  weight: { value: 1.234, unit: "kg", kg: 1.234, decimals: 3 } | null, // null: the scale only sent its state
+  stable: true, overload: false, negative: false, zero: false, net: false,
+  response: "weight",           // which of the driver's responses matched
+  raw: "[STX]01234[CR]"         // what the scale sent, readable
+}
+```
+
+Commands reject with a message (`can't open /dev/ttyUSB0: Permission denied`,
+`no driver with id …`, `… is not connected`). Once connected, problems come as `onStatus`
+changes, not errors.
+
+The permission `weighing-scale:default` allows every command. To allow only some, list them:
+`weighing-scale:allow-list-ports`, `allow-list-drivers`, `allow-load-drivers`,
+`allow-update-drivers`, `allow-identify`, `allow-connect`, `allow-disconnect`, `allow-status`,
+`allow-tare`, `allow-zero`.
+
+## Built-in drivers
 
 | Driver | Protocol | Scales | Verified with a real scale |
 | ------ | -------- | ------ | -------------------------- |
@@ -81,160 +269,11 @@ recognises it wins.
 | `generic-continuous-st-gs` | Sends `ST,GS,  0.119,kg` lines on its own | Low-cost weighing indicators (DWP-102E, TD-WI 1…) | Not yet |
 | `torrey-p` | Ask with `P`; one line with the weight | Torrey L-EQ, L-PCR, SR50/SR100 | Not yet — layout varies by firmware |
 
-Every driver cites its source and carries sample frames that the CI checks. A driver marked
-verified says who tested it, with which model and when.
-
-## Installation
-
-### Rust
-
-```bash
-cargo add tauri-plugin-weighing-scale
-```
-
-### Bun / NPM / PNPM
-
-```bash
-bun add tauri-plugin-weighing-scale
-```
-
-### lib.rs
-
-```rust
-.plugin(tauri_plugin_weighing_scale::init())
-```
-
-### Permission
-
-In `src-tauri/capabilities/default.json`:
-
-```json
-{
-  "permissions": [
-    "core:default",
-    "weighing-scale:default"
-  ]
-}
-```
-
-`weighing-scale:default` allows every command. To narrow it, list them one by one:
-`weighing-scale:allow-list-ports`, `allow-list-drivers`, `allow-load-drivers`, `allow-identify`,
-`allow-connect`, `allow-disconnect`, `allow-status`, `allow-tare`, `allow-zero`.
-
-### Alternative Installation
-
-```bash
-git clone https://github.com/luis3132/tauri-plugin-weighing-scale
-cd tauri-plugin-weighing-scale
-cargo build --release && bun i && bun run build
-```
-
-```toml
-[dependencies]
-tauri-plugin-weighing-scale = { path = "../../tauri-plugin-weighing-scale" }
-```
-
-```json
-"dependencies": {
-  "tauri-plugin-weighing-scale": "file:../tauri-plugin-weighing-scale"
-}
-```
-
-## Functions
-
-```ts
-import {
-  listPorts, listDrivers, loadDrivers, identify,
-  connect, disconnect, status, tare, zero,
-  onReading, onStatus, isUsable
-} from 'tauri-plugin-weighing-scale'
-```
-
-### List Ports
-
-```ts
-const ports = await listPorts()
-// [{ name: "/dev/ttyUSB0", kind: "usb", vid: "1A86", pid: "7523", product: "USB Serial" }, …]
-```
-
-`kind` is `usb`, `bluetooth`, `pci`, `network` or `unknown`. On macOS only the `/dev/cu.*`
-side of each port is listed.
-
-### List and Load Drivers
-
-```ts
-const drivers = await listDrivers()          // built-in + loaded
-const results = await loadDrivers([json1, json2])
-// [{ id: "my-scale", version: 1 }, { id: "bad", version: 1, error: "driver `bad`: …" }]
-```
-
-A loaded driver replaces the one with the same id. Each driver is checked when it loads; one
-that fails is reported and left out. A driver made for a newer engine is refused (`engine`
-field) instead of being read wrong.
-
-> **Loading drivers from the internet:** check where they come from first. The plugin checks
-> that a driver is well formed, not who wrote it. Verify a signature (or use your own server)
-> before calling `loadDrivers` with downloaded drivers.
-
-### Recognise a Scale
-
-```ts
-const found = await identify()                      // every driver, every USB port
-const found = await identify({ ports: ['COM1'] })   // a built-in RS-232 port
-const found = await identify({ drivers: ['systel-passer-w', 'toledo-8217'] })
-// [{ port: "/dev/ttyUSB0", driverId: "systel-passer-w", driverName: "…", driverVersion: 1, reading: {…} }]
-```
-
-By default only USB ports are tried: sending bytes to every built-in serial port of a
-computer is slow and may bother other devices. Ports already connected are skipped. Save what
-was found (port + driver id + version) instead of recognising the scale every time.
-
-### Connect and Read
-
-```ts
-await connect('/dev/ttyUSB0', 'systel-passer-w')
-
-const unlisten = await onReading(({ port, reading }) => {
-  if (isUsable(reading)) {
-    console.log(reading.weight.kg)     // 1.234
-  }
-})
-
-await onStatus((s) => console.log(s.port, s.state, s.error))
-// state: "connecting" | "connected" | "silent" (no answer) | "disconnected" (retries on its own)
-
-const [current] = await status()       // last reading of each connected scale
-await disconnect('/dev/ttyUSB0')
-```
-
-A `Reading`:
-
-```ts
-{
-  weight: { value: 1.234, unit: "kg", kg: 1.234, decimals: 3 } | null, // null in status-only answers
-  stable: true, overload: false, negative: false, zero: false, net: false,
-  response: "weight",           // the driver response that matched
-  raw: "[STX]01234[CR]"         // the frame, for people
-}
-```
-
-`onReading` fires only when the reading changes. `isUsable(reading)` is true for a weight a
-sale can use: stable, not overloaded, above zero.
-
-### Tare and Zero
-
-```ts
-await tare('/dev/ttyUSB0')
-await zero('/dev/ttyUSB0')
-```
-
-Only if the driver has those commands (`driver.commands.tare` / `.zero`); otherwise they fail.
-
-### Error Handling
-
-Commands reject with a message: `can't open /dev/ttyUSB0: Permission denied`,
-`no driver with id …`, `/dev/ttyUSB0 is not connected`, `… is already connected`.
-While connected, problems arrive as `onStatus` changes rather than errors.
+**How a scale is recognised.** There is no universal scale id, and most scales use a generic
+USB-serial chip that identifies the chip, not the scale. So `identify` tries the drivers on each
+port (ports in parallel): drivers whose USB hint matches go first; a driver recognises its scale
+by asking it something (Toledo's `Ehello`, Systel's `I1`) and/or by getting a valid reading,
+checksum included. The first that recognises it wins.
 
 ## Writing a Driver
 
@@ -350,14 +389,6 @@ back the same weight and flags. **A driver that doesn't read its own frames does
 If the engine changed, regenerate the schema with
 `UPDATE_SCHEMA=1 cargo test -p weighing-scale-engine --features schema --test schema`.
 
-## Simulator
-
-[`simulator/`](simulator) is a scale on a virtual serial port: a drawn scale with a plate, boxes
-you drag onto it with simple physics (it bounces, reports *in motion*, then *stable*), tare, zero,
-overload, and every byte in and out. Pick a driver and it speaks it, or load a driver file you
-are writing. On Linux and macOS it opens a pseudo-terminal (`/tmp/weighing-scale-simulator`);
-on Windows it uses a com0com pair. See its [README](simulator/README.md).
-
 ## Rust API
 
 ```rust
@@ -371,29 +402,57 @@ scale.connect(found[0].port.clone(), found[0].driver_id.clone())?;
 The engine is its own crate, [`weighing-scale-engine`](crates/engine), re-exported as
 `tauri_plugin_weighing_scale::engine`. It has no Tauri dependency: it reads drivers, cuts and
 reads frames, talks through any `Port` (a trait with `write_all` and a `read` with a timeout),
-and includes a simulated scale (`Simulator`, `SimulatedPort`) for tests.
-
-## Platform Notes
-
-- **Linux**: the user must be allowed to open serial ports. On Debian/Ubuntu:
-  `sudo usermod -aG dialout $USER`; on Fedora and Arch, group `dialout` or `uucp`. Log out and
-  in. Building needs the `libudev` headers (`libudev-dev` / `systemd-devel`).
-- **Windows**: USB-serial adapters need their driver (CH340, FTDI, Prolific). Ports are `COM3`…
-- **macOS**: use `/dev/cu.*` (the plugin lists only those). CH340 adapters may need a driver on
-  older macOS versions.
-- **Android / iOS**: the transport is not implemented yet; `listPorts` returns nothing.
-
-## Repository Layout
+includes a simulated scale (`Simulator`, `SimulatedPort`) for tests, and builds, signs and
+verifies the catalog (feature `catalog`).
 
 ```
-crates/engine/   the engine, without Tauri (its own crate)
-src/             the plugin: transports, reader threads, commands, events
+Your frontend
+    ↓ commands                ↑ events: weighing-scale://reading, weighing-scale://status
+Plugin (Rust)
+    ├── Drivers: built-in + downloaded catalog + loaded by the app
+    ├── Engine: framing, parsing, checksums, commands, identification
+    ├── One reader thread per connected scale: reads, emits on change, reconnects
+    └── Transport: desktop serial ports (serialport) · Android (Kotlin) · iOS (Swift)
+```
+
+## Releasing (maintainers)
+
+Releases are made by the [Release workflow](.github/workflows/release.yml), not by hand:
+
+- **Actions → Release → Run workflow**, choosing `patch`, `minor` or `major`. It raises the
+  version in every file, commits it to `main`, and releases it.
+- Or raise the version in a pull request (`node scripts/version.mjs patch`) and merge it: the
+  workflow sees there is no tag for it yet and releases it.
+
+A release has the tag `vX.Y.Z`, notes generated from what changed since the last one, and two
+files: `catalog.json` and `catalog.json.sig`, what `updateDrivers` downloads. The workflow also
+publishes the crates on crates.io and the package on npm.
+
+It needs these repository secrets (Settings → Secrets and variables → Actions):
+
+| Secret | What | Without it |
+| ------ | ---- | ---------- |
+| `CATALOG_SIGNING_KEY` | The catalog's private key (the line in the key file) | The release fails |
+| `CARGO_REGISTRY_TOKEN` | A crates.io token | Not published to crates.io |
+| `NPM_TOKEN` | An npm token | Not published to npm |
+
+A new key pair: `cargo run -p weighing-scale-engine --features catalog --example catalog -- keygen <file>`;
+put the public key in `catalog-keys.txt`. To change keys without breaking installed apps, add the
+new public key, release, and only later remove the old one.
+
+## Repository layout
+
+```
+crates/engine/   the engine, without Tauri (its own crate); also builds and signs the catalog
+src/             the plugin: transports, reader threads, commands, events, catalog download
 guest-js/        the JavaScript / TypeScript API
-android/, ios/   the native transports
+android/, ios/   the native transports (Kotlin, Swift)
 drivers/         one JSON per driver, and driver.schema.json
+catalog-keys.txt public keys a downloaded catalog must be signed with
 examples/        a small app that uses the plugin
 simulator/       a simulated scale on a virtual serial port (test tool)
-tests/           the plugin against a simulated scale on a pseudo-terminal (Linux, macOS)
+scripts/         version.mjs: the version in every file
+tests/           the plugin against a simulated scale (pseudo-terminal) and a local catalog server
 ```
 
 ## License

@@ -18,6 +18,10 @@ pub enum Error {
     Driver(#[from] weighing_scale_engine::DriverError),
     #[error(transparent)]
     Session(#[from] weighing_scale_engine::SessionError),
+    #[error(transparent)]
+    Catalog(#[from] weighing_scale_engine::catalog::CatalogError),
+    #[error("can't download {url}: {message}")]
+    Download { url: String, message: String },
     #[error("{0}")]
     Unsupported(String),
     #[error("{0}")]

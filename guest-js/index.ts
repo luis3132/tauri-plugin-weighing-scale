@@ -67,6 +67,13 @@ export interface DriverLoad {
   error?: string
 }
 
+export interface CatalogUpdate {
+  /** Release the catalog comes from. */
+  version: string
+  /** Each driver of the catalog: loaded, or why not (`error`). */
+  drivers: DriverLoad[]
+}
+
 export interface ReadingEvent {
   port: string
   driverId: string
@@ -116,7 +123,17 @@ export async function loadDrivers(drivers: unknown[]): Promise<DriverLoad[]> {
 }
 
 /**
- * Recognises the connected scales. By default it tries every driver on every USB port;
+ * Downloads the latest driver catalog, checks its signature and loads its drivers. The plugin
+ * keeps it, so the next start has those drivers without internet. A driver doesn't replace a
+ * newer one already installed. `url`: another catalog (its signature must be at `<url>.sig`,
+ * signed with one of the plugin's keys).
+ */
+export async function updateDrivers(url?: string): Promise<CatalogUpdate> {
+  return await invoke('plugin:weighing-scale|update_drivers', { url })
+}
+
+/**
+ * Recognises the connected scales. By default it tries every driver on every USB port (and Bluetooth ones on Android and iOS);
  * pass `ports` to try others (for example a built-in RS-232 port) and `drivers` to narrow it.
  * Ports already connected are skipped.
  */

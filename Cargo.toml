@@ -8,7 +8,7 @@ rust-version = "1.92"
 license = "MIT"
 repository = "https://github.com/luis3132/tauri-plugin-weighing-scale"
 keywords = ["tauri", "tauri-plugin", "scale", "serial", "pos"]
-exclude = ["/examples", "/simulator", "/dist-js", "/guest-js", "/node_modules"]
+exclude = ["/examples", "/simulator", "/dist-js", "/guest-js", "/node_modules", "/.github", "/.claude", "/scripts", "/bun.lock"]
 links = "tauri-plugin-weighing-scale"
 
 [workspace]
@@ -21,7 +21,8 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 thiserror = "2"
 log = "0.4"
-weighing-scale-engine = { version = "0.1.0", path = "crates/engine" }
+weighing-scale-engine = { version = "0.1.0", path = "crates/engine", features = ["catalog"] }
+ureq = "3"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 serialport = "4"

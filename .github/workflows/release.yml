@@ -1,0 +1,174 @@
+name: Release
+
+# Makes the release by itself. Two ways to start it:
+#
+# - Actions → Release → Run workflow, choosing patch, minor or major: it raises the version in
+#   every file, commits it to main and releases it.
+# - Merging to main a change that raises the version (node scripts/version.mjs patch): it sees
+#   there is no tag for that version yet and releases it.
+#
+# A release has the tag vX.Y.Z, notes generated from what changed since the last one, and only
+# two files: the signed driver catalog (catalog.json, catalog.json.sig) that updateDrivers
+# downloads. When their secrets are set, the crates go to crates.io and the package to npm.
+#
+# Secrets: CATALOG_SIGNING_KEY (required: the catalog's private key), CARGO_REGISTRY_TOKEN and
+# NPM_TOKEN (optional: without them that step is skipped).
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Raise the version
+        type: choice
+        options: [patch, minor, major, none]
+        default: patch
+
+permissions:
+  contents: write
+  id-token: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      release: ${{ steps.version.outputs.release }}
+      sha: ${{ steps.version.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Raise the version
+        if: github.event_name == 'workflow_dispatch' && inputs.bump != 'none'
+        run: |
+          version=$(node scripts/version.mjs ${{ inputs.bump }})
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Release v$version"
+          git push origin HEAD:main
+
+      - name: Version and whether it is released
+        id: version
+        run: |
+          version=$(node scripts/version.mjs)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+            echo "v$version already exists: nothing to release"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Releasing v$version"
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  catalog:
+    needs: prepare
+    if: needs.prepare.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Test the drivers
+        run: cargo test -p weighing-scale-engine --all-features
+      - name: Build and sign the catalog
+        env:
+          CATALOG_SIGNING_KEY: ${{ secrets.CATALOG_SIGNING_KEY }}
+        run: |
+          if [ -z "$CATALOG_SIGNING_KEY" ]; then
+            echo "::error::The secret CATALOG_SIGNING_KEY is missing (Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
+          # The last argument checks the signature with catalog-keys.txt: a wrong key fails here.
+          cargo run -p weighing-scale-engine --features catalog --example catalog -- \
+            build drivers "${{ needs.prepare.outputs.version }}" dist catalog-keys.txt
+      - uses: actions/upload-artifact@v5
+        with:
+          name: catalog
+          path: dist/*
+
+  release:
+    needs: [prepare, catalog]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+      - uses: actions/download-artifact@v5
+        with:
+          name: catalog
+          path: assets
+      - name: Tag and publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          ls -la assets
+          gh release create "v$VERSION" assets/* \
+            --target "${{ needs.prepare.outputs.sha }}" \
+            --title "v$VERSION" \
+            --generate-notes \
+            --latest
+
+  crates:
+    needs: [prepare, release]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+      - uses: dtolnay/rust-toolchain@stable
+      - name: install webkit2gtk and libudev
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libudev-dev
+      - name: Publish to crates.io
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          if [ -z "$CARGO_REGISTRY_TOKEN" ]; then
+            echo "::notice::CARGO_REGISTRY_TOKEN not set: not published to crates.io"
+            exit 0
+          fi
+          # The engine first: the plugin depends on it.
+          for crate in weighing-scale-engine tauri-plugin-weighing-scale; do
+            out=$(cargo publish -p "$crate" 2>&1) && echo "$out" && continue
+            echo "$out"
+            echo "$out" | grep -q "already exists" || exit 1
+          done
+
+  npm:
+    needs: [prepare, release]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: Publish to npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -z "$NODE_AUTH_TOKEN" ]; then
+            echo "::notice::NPM_TOKEN not set: not published to npm"
+            exit 0
+          fi
+          bun install --frozen-lockfile
+          bun run build
+          npm publish --access public --provenance

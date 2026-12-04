@@ -30,6 +30,14 @@ pub(crate) fn load_drivers<R: Runtime>(
 }
 
 #[command]
+pub(crate) async fn update_drivers<R: Runtime>(
+    app: AppHandle<R>,
+    url: Option<String>,
+) -> Result<CatalogUpdate> {
+    blocking(move || app.weighing_scale().update_drivers(url)).await
+}
+
+#[command]
 pub(crate) async fn identify<R: Runtime>(
     app: AppHandle<R>,
     ports: Option<Vec<String>>,

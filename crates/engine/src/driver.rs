@@ -513,7 +513,27 @@ pub(crate) fn byte_regex(pattern: &str) -> Result<Regex, regex::Error> {
 impl Driver {
     /// Reads and checks a driver from its JSON.
     pub fn from_json(json: &str) -> Result<Driver, DriverError> {
-        Driver::compile(serde_json::from_str(json)?)
+        Driver::from_value(serde_json::from_str(json)?)
+    }
+
+    /// Reads and checks a driver from parsed JSON. A driver made for a newer engine is refused
+    /// as such, before its fields are read (a newer driver may have fields this engine doesn't know).
+    pub fn from_value(value: serde_json::Value) -> Result<Driver, DriverError> {
+        if let Some(needed) = value.get("engine").and_then(|v| v.as_u64())
+            && needed > u64::from(ENGINE_VERSION)
+        {
+            let id = value
+                .get("id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("?")
+                .to_string();
+            return Err(DriverError::EngineTooOld {
+                id,
+                needed: needed as u32,
+                have: ENGINE_VERSION,
+            });
+        }
+        Driver::compile(serde_json::from_value(value)?)
     }
 
     pub fn compile(def: DriverDef) -> Result<Driver, DriverError> {

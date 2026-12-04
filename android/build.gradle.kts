@@ -5,6 +5,15 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// usb-serial-for-android (USB scales and adapters) is published on JitPack. The app resolves the
+// plugin's dependencies with its own repositories, so JitPack is added to every project of the
+// build: apps using the plugin don't have to edit their Gradle files.
+rootProject.allprojects {
+    repositories {
+        maven { url = uri("https://jitpack.io") }
+    }
+}
+
 android {
     namespace = "com.luis3132.weighing_scale"
     compileSdk = 37
@@ -36,5 +45,6 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
+    implementation("com.github.mik3y:usb-serial-for-android:3.12.0")
     implementation(project(":tauri-android"))
 }

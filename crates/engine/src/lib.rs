@@ -15,6 +15,8 @@
 //! ```
 
 pub mod bytes;
+#[cfg(feature = "catalog")]
+pub mod catalog;
 mod driver;
 mod error;
 mod parse;

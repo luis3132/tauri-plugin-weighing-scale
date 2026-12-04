@@ -391,6 +391,18 @@
           "markdownDescription": "Denies the tare command without any pre-configured scope."
         },
         {
+          "description": "Enables the update_drivers command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-update-drivers",
+          "markdownDescription": "Enables the update_drivers command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the update_drivers command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-update-drivers",
+          "markdownDescription": "Denies the update_drivers command without any pre-configured scope."
+        },
+        {
           "description": "Enables the zero command without any pre-configured scope.",
           "type": "string",
           "const": "allow-zero",
@@ -403,10 +415,10 @@
           "markdownDescription": "Denies the zero command without any pre-configured scope."
         },
         {
-          "description": "Lists ports and drivers, recognises scales, connects to them and reads them, tares and zeroes.\n#### This default permission set includes:\n\n- `allow-list-ports`\n- `allow-list-drivers`\n- `allow-load-drivers`\n- `allow-identify`\n- `allow-connect`\n- `allow-disconnect`\n- `allow-status`\n- `allow-tare`\n- `allow-zero`",
+          "description": "Lists ports and drivers, updates the drivers from the signed catalog, recognises scales, connects to them and reads them, tares and zeroes.\n#### This default permission set includes:\n\n- `allow-list-ports`\n- `allow-list-drivers`\n- `allow-load-drivers`\n- `allow-update-drivers`\n- `allow-identify`\n- `allow-connect`\n- `allow-disconnect`\n- `allow-status`\n- `allow-tare`\n- `allow-zero`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Lists ports and drivers, recognises scales, connects to them and reads them, tares and zeroes.\n#### This default permission set includes:\n\n- `allow-list-ports`\n- `allow-list-drivers`\n- `allow-load-drivers`\n- `allow-identify`\n- `allow-connect`\n- `allow-disconnect`\n- `allow-status`\n- `allow-tare`\n- `allow-zero`"
+          "markdownDescription": "Lists ports and drivers, updates the drivers from the signed catalog, recognises scales, connects to them and reads them, tares and zeroes.\n#### This default permission set includes:\n\n- `allow-list-ports`\n- `allow-list-drivers`\n- `allow-load-drivers`\n- `allow-update-drivers`\n- `allow-identify`\n- `allow-connect`\n- `allow-disconnect`\n- `allow-status`\n- `allow-tare`\n- `allow-zero`"
         }
       ]
     }
