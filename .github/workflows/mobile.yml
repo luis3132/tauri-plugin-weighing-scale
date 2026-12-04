@@ -6,10 +6,10 @@ name: Mobile
 on:
   push:
     branches: [main]
-    paths: ["android/**", "ios/**", "src/**", "Cargo.toml", "build.rs", ".github/workflows/mobile.yml"]
+    paths: ["android/**", "ios/**", "src/**", "guest-js/**", "examples/tauri-app/**", "Cargo.toml", "package.json", "build.rs", ".github/workflows/mobile.yml"]
   pull_request:
     branches: [main]
-    paths: ["android/**", "ios/**", "src/**", "Cargo.toml", "build.rs", ".github/workflows/mobile.yml"]
+    paths: ["android/**", "ios/**", "src/**", "guest-js/**", "examples/tauri-app/**", "Cargo.toml", "package.json", "build.rs", ".github/workflows/mobile.yml"]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -31,6 +31,11 @@ jobs:
         with:
           workspaces: examples/tauri-app/src-tauri
       - uses: oven-sh/setup-bun@v2
+      # The example imports the plugin's JavaScript from ../../dist-js, which isn't committed.
+      - name: Build the plugin's JavaScript
+        run: |
+          bun install --frozen-lockfile
+          bun run build
       - name: Build the example for Android
         working-directory: examples/tauri-app
         run: |
