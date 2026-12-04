@@ -27,11 +27,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      # Cargo.lock is not in the repository (it's a library) and cargo audit needs one: without
-      # it, it prints nothing and the action fails with "Unexpected end of JSON input". This one
+      # Cargo.lock is not in the repository (it's a library) and cargo audit needs one. This one
       # has the newest versions, the ones an app that adds the plugin today gets.
       - name: Resolve the dependencies
         run: cargo generate-lockfile
-      - uses: rustsec/audit-check@v2
+      - uses: taiki-e/install-action@v2
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
+          tool: cargo-audit
+      # Fails on a vulnerability; "unmaintained" and similar notices are only shown.
+      # (rustsec/audit-check needs permission to create checks, which pull requests don't give.)
+      - name: Audit
+        run: cargo audit

@@ -1,0 +1,3 @@
+# The same bytes on every system: Windows checkouts would otherwise turn LF into CRLF, and the
+# tests compare generated files (drivers/driver.schema.json) byte for byte.
+* text=auto eol=lf
