@@ -1,6 +1,6 @@
 [package]
 name = "weighing-scale-engine"
-version = "0.1.0"
+version = "0.1.1"
 authors = ["luis3132"]
 description = "Reads weighing scales from protocol drivers written as JSON data: framing, parsing, checksums, commands and a simulated scale"
 edition = "2024"
