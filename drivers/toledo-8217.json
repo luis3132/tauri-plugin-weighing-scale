@@ -1,7 +1,7 @@
 {
   "$schema": "./driver.schema.json",
   "id": "toledo-8217",
-  "version": 1,
+  "version": 2,
   "engine": 1,
   "name": "Mettler Toledo 8217",
   "description": "Ask with W; the scale answers the weight when stable, or a status byte. Many POS scales emulate it.",
@@ -9,7 +9,7 @@
     {
       "brand": "Mettler Toledo",
       "model": "Scales set to the 8217 protocol",
-      "notes": "Protocol as implemented by Odoo IoT."
+      "notes": "Protocol as implemented by Odoo IoT. The weight always comes in kilograms with a decimal point (\u0002  0.487\r) and the status byte always has bit 6 set (?A, ?D): the patterns require both, so a scale that speaks another protocol to the same W (Systel's answers 05500, in grams) is reported as unrecognized instead of being read as 5500 kg."
     }
   ],
   "sources": [
@@ -41,7 +41,7 @@
   "responses": [
     {
       "name": "weight",
-      "pattern": "^\\x02 *(?<weight>[0-9.]+)(?<net>N?)\\r$",
+      "pattern": "^\\x02 *(?<weight>[0-9]*\\.[0-9]+)(?<net>N?)\\r$",
       "weight": {
         "group": "weight"
       },
@@ -54,7 +54,7 @@
     },
     {
       "name": "status",
-      "pattern": "^\\x02 *\\?(?<status>(?s:.))\\r$",
+      "pattern": "^\\x02 *\\?(?<status>[\\x40-\\x7f])\\r$",
       "flags": {
         "stable": {
           "group": "status",
@@ -130,6 +130,29 @@
     },
     {
       "frame": "\u0002?\r",
+      "expect": {
+        "error": "unrecognized"
+      }
+    },
+    {
+      "frame": "\u0002 5.500\r",
+      "note": "What the simulator sends for 5.5 kg",
+      "expect": {
+        "weight_kg": 5.5,
+        "stable": true,
+        "net": false
+      }
+    },
+    {
+      "frame": "\u000205500\r",
+      "note": "Systel's W protocol (grams, no decimal point): not this driver, so not 5500 kg",
+      "expect": {
+        "error": "unrecognized"
+      }
+    },
+    {
+      "frame": "\u0002?\u0082\r",
+      "note": "Systel's status byte (bit 7, in motion): bit 6 is not set, so not this driver",
       "expect": {
         "error": "unrecognized"
       }

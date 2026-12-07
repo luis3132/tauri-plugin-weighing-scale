@@ -1,6 +1,6 @@
 {
   "name": "tauri-plugin-weighing-scale",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "author": "luis3132",
   "description": "Tauri plugin to read weighing scales (serial, USB, Bluetooth) from protocol drivers written as data",
   "license": "MIT",
